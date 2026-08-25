@@ -36,6 +36,7 @@
     if (window.self !== window.top) return;
     if (location.pathname === '/redirect') return;
 
+    // Chống lặp popup chuyển hướng khi ở lại trang web
     const redirectKey = 'deeplink_attempted_' + location.href;
     if (sessionStorage.getItem(redirectKey)) return;
 
@@ -43,6 +44,7 @@
     const path = location.pathname;
     const href = location.href;
 
+    // Giả lập sự kiện Click DOM để Safari chấp nhận mở ứng dụng
     function launchApp(url) {
         if (!url) return;
         sessionStorage.setItem(redirectKey, 'true');
@@ -76,7 +78,7 @@
         targetUrl = `fb://facewebmodal/f?href=${encodeURIComponent(href)}`;
     }
 
-    // 2. YouTube
+    // 2. YouTube & Youtu.be
     else if (host.includes('youtube.com') || host.includes('youtu.be')) {
         targetUrl = host.includes('youtu.be')
             ? `youtube://watch?v=${path.replace('/', '')}`
@@ -116,10 +118,10 @@
         targetUrl = href.replace(/^https?:\/\//, 'reddit://');
     }
 
-    // 5. Twitter & X (Chuyển hướng trực tiếp URL Scheme)
+    // 5. Twitter & X
     else if (host.includes('twitter.com') || host.includes('x.com')) {
         let segments = path.split('/').filter(Boolean);
-        const systemPaths = ['home', 'explore', 'notifications', 'messages', 'search', 'settings', 'i', 'intent', 'compose'];
+        const systemPaths = ['home', 'explore', 'notifications', 'messages', 'search', 'settings', 'i', 'intent', 'compose', 'analytics'];
 
         if (path.includes('/status/')) {
             let statusIdx = segments.indexOf('status');
