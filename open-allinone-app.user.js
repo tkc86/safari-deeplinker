@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Safari DeepLinker Pro (iOS/iPadOS)
 // @description  Tự động chuyển hướng các liên kết Safari đến các ứng dụng mod tương ứng trên iOS/iPadOS cho nhiều nền tảng khác nhau.
-// @version      1.0.1
+// @version      1.0.2
 // @author       T•K•C (Telegram: @hxckxr86)
 // @downloadURL  https://raw.githubusercontent.com/tkc86/safari-deeplinker/main/open-allinone-app.user.js
 // @updateURL    https://raw.githubusercontent.com/tkc86/safari-deeplinker/main/open-allinone-app.user.js
@@ -34,19 +34,13 @@
     'use strict';
 
     if (window.self !== window.top) return;
-    if (location.pathname === '/redirect') return;
 
     const host = location.hostname.toLowerCase();
     const path = location.pathname;
     const href = location.href;
     let targetUrl = null;
 
-    // 1. Xử lý riêng cho X / Twitter
-    if (host.includes('twitter.com') || host.includes('x.com')) {
-        const redirectKey = 'deeplink_attempted_' + location.href;
-        if (sessionStorage.getItem(redirectKey)) return;
-        sessionStorage.setItem(redirectKey, 'true');
-
+    function getTwitterScheme() {
         let segments = path.split('/').filter(Boolean);
         const systemPaths = ['home', 'explore', 'notifications', 'messages', 'search', 'settings', 'i', 'intent', 'compose'];
         let customPath = '';
@@ -60,12 +54,43 @@
         } else if (segments.length === 1 && !systemPaths.includes(segments[0])) {
             customPath = `user?screen_name=${segments[0].replace('@', '')}`;
         }
+        return customPath ? `twitter://${customPath}` : `twitter://`;
+    }
 
-        const targetUrlX = customPath ? `twitter://${customPath}` : `twitter://`;
+    // 1. X / Twitter
+    if (host.includes('twitter.com') || host.includes('x.com')) {
+        const style = document.createElement('style');
+        style.innerHTML = `
+            div[data-testid="app-banner"],
+            a[href*="itunes.apple.com"],
+            a[href*="apps.apple.com"],
+            div[role="dialog"]:has(a[href*="apple.com"]),
+            div[data-testid="sheetDialog"]:has(a[href*="apple.com"]) {
+                display: none !important;
+                visibility: hidden !important;
+                pointer-events: none !important;
+            }
+        `;
+        (document.head || document.documentElement).appendChild(style);
 
-        window.location.replace(targetUrlX);
-        if (document.documentElement) {
-            document.documentElement.innerHTML = '';
+        document.addEventListener('click', function (e) {
+            const target = e.target.closest('a, button, div[role="button"]');
+            if (!target) return;
+
+            const linkHref = target.getAttribute('href') || '';
+            const text = (target.innerText || '').toLowerCase();
+
+            if (linkHref.includes('apple.com') || linkHref.includes('app-store') || text.includes('mở x') || text.includes('open app') || text.includes('use app')) {
+                e.preventDefault();
+                e.stopPropagation();
+                window.location.href = getTwitterScheme();
+            }
+        }, true);
+
+        const redirectKey = 'deeplink_attempted_' + location.href;
+        if (!sessionStorage.getItem(redirectKey)) {
+            sessionStorage.setItem(redirectKey, 'true');
+            window.location.href = getTwitterScheme();
         }
         return;
     }
