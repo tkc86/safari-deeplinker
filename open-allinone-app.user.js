@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Safari DeepLinker Pro (iOS/iPadOS)
 // @description  Tự động chuyển hướng các liên kết Safari đến các ứng dụng mod tương ứng trên iOS/iPadOS cho nhiều nền tảng khác nhau.
-// @version      3.25.8.1800
+// @version      3.25.8
 // @author       T•K•C (Telegram: @hxckxr86)
 // @downloadURL  https://raw.githubusercontent.com/tkc86/safari-deeplinker/main/open-allinone-app.user.js
 // @updateURL    https://raw.githubusercontent.com/tkc86/safari-deeplinker/main/open-allinone-app.user.js
@@ -36,7 +36,6 @@
     if (window.self !== window.top) return;
     if (location.pathname === '/redirect') return;
 
-    // Chống lặp popup chuyển hướng khi ở lại trang web
     const redirectKey = 'deeplink_attempted_' + location.href;
     if (sessionStorage.getItem(redirectKey)) return;
 
@@ -44,24 +43,34 @@
     const path = location.pathname;
     const href = location.href;
 
-    // Giả lập sự kiện Click DOM để Safari chấp nhận mở ứng dụng
     function launchApp(url) {
         if (!url) return;
         sessionStorage.setItem(redirectKey, 'true');
-
-        const a = document.createElement('a');
-        a.href = url;
-        a.style.display = 'none';
-        document.body.appendChild(a);
-        a.click();
-        
-        setTimeout(() => a.remove(), 1000);
+        window.location.href = url;
     }
 
     let targetUrl = null;
 
-    // 1. Instagram / Threads / Spotify / SoundCloud / Facebook
-    if (host.includes('instagram.com')) {
+    // 1. Twitter & X
+    if (host.includes('twitter.com') || host.includes('x.com')) {
+        let segments = path.split('/').filter(Boolean);
+        const systemPaths = ['home', 'explore', 'notifications', 'messages', 'search', 'settings', 'i', 'intent', 'compose', 'analytics'];
+
+        if (path.includes('/status/')) {
+            let statusIdx = segments.indexOf('status');
+            if (statusIdx !== -1 && segments[statusIdx + 1]) {
+                let tweetId = segments[statusIdx + 1].replace(/[^0-9]/g, '');
+                if (tweetId) targetUrl = `twitter://status?id=${tweetId}`;
+            }
+        } else if (segments.length === 1 && !systemPaths.includes(segments[0])) {
+            targetUrl = `twitter://user?screen_name=${segments[0].replace('@', '')}`;
+        } else {
+            targetUrl = `twitter://`;
+        }
+    }
+
+    // 2. Instagram / Threads / Spotify / SoundCloud / Facebook
+    else if (host.includes('instagram.com')) {
         const segs = path.split('/').filter(Boolean);
         if (segs.length > 0) {
             targetUrl = ['p', 'reel', 'reels'].includes(segs[0]) 
@@ -78,62 +87,24 @@
         targetUrl = `fb://facewebmodal/f?href=${encodeURIComponent(href)}`;
     }
 
-    // 2. YouTube & Youtu.be
+    // 3. YouTube & Youtu.be
     else if (host.includes('youtube.com') || host.includes('youtu.be')) {
         targetUrl = host.includes('youtu.be')
             ? `youtube://watch?v=${path.replace('/', '')}`
             : `youtube://${path.slice(1)}${location.search}${location.hash}`;
     }
 
-    // 3. TikTok
+    // 4. TikTok
     else if (host.includes('tiktok.com')) {
-        if (path.includes('/view/product/')) {
-            try {
-                let searchParam = new URLSearchParams(location.search);
-                let renderDataEl = document.getElementById('RENDER_DATA')?.textContent;
-                if (renderDataEl) {
-                    let render_data = JSON.parse(decodeURIComponent(renderDataEl));
-                    let productId = render_data[2]?.initialData?.productInfo?.product_id;
-                    if (productId) {
-                        targetUrl = `snssdk1233://ec/pdp?gd_label=click_wap_pdp&needlaunchlog=1&page_name=reflow_pdp&params_url=${encodeURIComponent(href)}&refer=web&requestParams=${encodeURIComponent(JSON.stringify({ product_id: [productId] }))}&trackParams=${encodeURIComponent(searchParam.get('trackParams') || '')}`;
-                    }
-                }
-            } catch (e) {}
-        } else {
-            try {
-                let rawData = document.getElementById('SIGI_STATE')?.textContent || 
-                               document.getElementById('__UNIVERSAL_DATA_FOR_REHYDRATION__')?.textContent || '{}';
-                let data = JSON.parse(rawData);
-                let users = data.UserModule?.users || data.MobileUserModule?.users || data.__DEFAULT_SCOPE__?.['webapp.user-detail']?.userInfo?.user;
-                if (users) {
-                    let userId = users.id || Object.values(users)[0]?.id;
-                    if (userId) targetUrl = `snssdk1180://user/profile/${userId}`;
-                }
-            } catch (e) {}
+        let segments = path.split('/').filter(Boolean);
+        if (segments.length > 0 && segments[0].startsWith('@')) {
+            targetUrl = `snssdk1180://user/profile/`;
         }
     }
 
-    // 4. Reddit
+    // 5. Reddit
     else if (host.includes('reddit.com')) {
         targetUrl = href.replace(/^https?:\/\//, 'reddit://');
-    }
-
-    // 5. Twitter & X
-    else if (host.includes('twitter.com') || host.includes('x.com')) {
-        let segments = path.split('/').filter(Boolean);
-        const systemPaths = ['home', 'explore', 'notifications', 'messages', 'search', 'settings', 'i', 'intent', 'compose', 'analytics'];
-
-        if (path.includes('/status/')) {
-            let statusIdx = segments.indexOf('status');
-            if (statusIdx !== -1 && segments[statusIdx + 1]) {
-                let tweetId = segments[statusIdx + 1].replace(/[^0-9]/g, '');
-                if (tweetId) targetUrl = `twitter://status?id=${tweetId}`;
-            }
-        } else if (segments.length === 1 && !systemPaths.includes(segments[0])) {
-            targetUrl = `twitter://user?screen_name=${segments[0].replace('@', '')}`;
-        } else {
-            targetUrl = `twitter://${path.slice(1)}`;
-        }
     }
 
     // 6. Telegram
