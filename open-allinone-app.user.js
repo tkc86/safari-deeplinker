@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Safari DeepLinker Pro (iOS/iPadOS)
-// @description  Tự động chuyển hướng từ Safari mở sang các ứng dụng mod trên iOS/iPadOS
+// @description  Tự động chuyển hướng các liên kết Safari đến các ứng dụng mod tương ứng trên iOS/iPadOS cho nhiều nền tảng khác nhau.
 // @version      3.25.8
 // @author       T•K•C (Telegram: @hxckxr86)
 // @downloadURL  https://raw.githubusercontent.com/tkc86/safari-deeplinker/main/open-allinone-app.user.js
@@ -43,66 +43,57 @@
     const path = location.pathname;
     const href = location.href;
 
-    function getMetaIosUrl() {
-        return document.querySelector(
-            'meta[property="al:ios:url"], meta[name="al:ios:url"], meta[property="twitter:app:url:iphone"]'
-        )?.getAttribute('content');
+    // Hàm giả lập lượt click để vượt qua cơ chế chặn của iOS Safari
+    function launchApp(url) {
+        if (!url) return;
+        sessionStorage.setItem(redirectKey, 'true');
+
+        const a = document.createElement('a');
+        a.href = url;
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        
+        // Kích hoạt sự kiện click mô phỏng thao tác người dùng
+        a.click();
+        
+        setTimeout(() => {
+            a.remove();
+        }, 1000);
     }
 
     let targetUrl = null;
 
-    // --- 1. Instagram / Threads / Spotify / SoundCloud / Facebook ---
-    if (host.includes('instagram.com') || host.includes('threads.net') || host.includes('spotify.com') || host.includes('soundcloud.com') || host.includes('facebook.com') || host.includes('fb.com')) {
-        targetUrl = getMetaIosUrl();
-
-        if (!targetUrl) {
-            if (host.includes('instagram.com')) {
-                const segs = path.split('/').filter(Boolean);
-                if (segs.length > 0) {
-                    if (segs[0] === 'p' || segs[0] === 'reel' || segs[0] === 'reels') {
-                        targetUrl = `instagram://media?id=${segs[1]}`;
-                    } else {
-                        targetUrl = `instagram://user?username=${segs[0]}`;
-                    }
-                }
+    // 1. Instagram / Threads / Spotify / SoundCloud / Facebook
+    if (host.includes('instagram.com')) {
+        const segs = path.split('/').filter(Boolean);
+        if (segs.length > 0) {
+            if (['p', 'reel', 'reels'].includes(segs[0])) {
+                targetUrl = `instagram://media?id=${segs[1]}`;
+            } else {
+                targetUrl = `instagram://user?username=${segs[0]}`;
             }
-            else if (host.includes('threads.net')) targetUrl = `threads://${path.slice(1)}`;
-            else if (host.includes('spotify.com')) targetUrl = `spotify://${path.replace(/^\//, '')}`;
-            else if (host.includes('soundcloud.com')) targetUrl = `soundcloud://${path.replace(/^\//, '')}`;
-            else if (host.includes('facebook.com') || host.includes('fb.com')) targetUrl = `fb://facewebmodal/f?href=${encodeURIComponent(href)}`;
         }
+    } else if (host.includes('threads.net')) {
+        targetUrl = `threads://${path.slice(1)}`;
+    } else if (host.includes('spotify.com')) {
+        targetUrl = `spotify://${path.replace(/^\//, '')}`;
+    } else if (host.includes('soundcloud.com')) {
+        targetUrl = `soundcloud://${path.replace(/^\//, '')}`;
+    } else if (host.includes('facebook.com') || host.includes('fb.com')) {
+        targetUrl = `fb://facewebmodal/f?href=${encodeURIComponent(href)}`;
     }
 
-    // --- 2. YouTube & Youtu.be ---
+    // 2. YouTube
     else if (host.includes('youtube.com') || host.includes('youtu.be')) {
         if (host.includes('youtu.be')) {
-            const videoId = path.replace('/', '');
-            targetUrl = `youtube://watch?v=${videoId}`;
+            targetUrl = `youtube://watch?v=${path.replace('/', '')}`;
         } else {
             targetUrl = `youtube://${path.slice(1)}${location.search}${location.hash}`;
         }
     }
 
-    // --- 3. TikTok ---
+    // 3. TikTok
     else if (host.includes('tiktok.com')) {
-        targetUrl = getMetaIosUrl();
-        
-        // Cải tiến: Thêm fallback dữ liệu cho cấu trúc TikTok mới (__UNIVERSAL_DATA_FOR_REHYDRATION__)
-        if (!targetUrl || targetUrl === 'snssdk1180://user/profile/') {
-            try {
-                let rawData = document.getElementById('SIGI_STATE')?.textContent || 
-                               document.getElementById('__UNIVERSAL_DATA_FOR_REHYDRATION__')?.textContent || '{}';
-                let data = JSON.parse(rawData);
-                let users = data.UserModule?.users || data.MobileUserModule?.users || data.__DEFAULT_SCOPE__?.['webapp.user-detail']?.userInfo?.user;
-                
-                if (users) {
-                    let userId = users.id || Object.values(users)[0]?.id;
-                    if (userId) targetUrl = `snssdk1180://user/profile/${userId}`;
-                }
-            } catch (e) {}
-        }
-
-        // TikTok Shop Product Detail Page
         if (path.includes('/view/product/')) {
             try {
                 let searchParam = new URLSearchParams(location.search);
@@ -115,44 +106,47 @@
                     }
                 }
             } catch (e) {}
+        } else {
+            try {
+                let rawData = document.getElementById('SIGI_STATE')?.textContent || 
+                               document.getElementById('__UNIVERSAL_DATA_FOR_REHYDRATION__')?.textContent || '{}';
+                let data = JSON.parse(rawData);
+                let users = data.UserModule?.users || data.MobileUserModule?.users || data.__DEFAULT_SCOPE__?.['webapp.user-detail']?.userInfo?.user;
+                if (users) {
+                    let userId = users.id || Object.values(users)[0]?.id;
+                    if (userId) targetUrl = `snssdk1180://user/profile/${userId}`;
+                }
+            } catch (e) {}
         }
     }
 
-    // --- 4. Reddit ---
+    // 4. Reddit
     else if (host.includes('reddit.com')) {
         targetUrl = href.replace(/^https?:\/\//, 'reddit://');
     }
 
-    // --- 5. Twitter & X ---
+    // 5. Twitter & X
     else if (host.includes('twitter.com') || host.includes('x.com')) {
-        targetUrl = getMetaIosUrl();
+        let segments = path.split('/').filter(Boolean);
+        const systemPaths = ['home', 'explore', 'notifications', 'messages', 'search', 'settings', 'i', 'intent'];
 
-        if (!targetUrl) {
-            let type = document.querySelector('meta[property="og:type"]')?.getAttribute('content');
-            let segments = path.split('/').filter(Boolean);
-            const systemPaths = ['home', 'explore', 'notifications', 'messages', 'search', 'settings', 'i', 'intent'];
-
-            if (type === 'article' || path.includes('/status/')) {
-                let tweetId = segments[segments.indexOf('status') + 1] || segments.at(-1);
-                targetUrl = `twitter://status?id=${tweetId}`;
-            } else if (type === 'profile' || (segments.length === 1 && !systemPaths.includes(segments[0]))) {
-                let username = segments[0];
-                targetUrl = `twitter://user?screen_name=${username}`;
-            } else {
-                targetUrl = `twitter://${path.slice(1)}`;
-            }
+        if (path.includes('/status/')) {
+            let tweetId = segments[segments.indexOf('status') + 1] || segments.at(-1);
+            targetUrl = `twitter://status?id=${tweetId}`;
+        } else if (segments.length === 1 && !systemPaths.includes(segments[0])) {
+            targetUrl = `twitter://user?screen_name=${segments[0]}`;
+        } else {
+            targetUrl = `twitter://${path.slice(1)}`;
         }
     }
 
-    // --- 6. Telegram ---
+    // 6. Telegram
     else if (host.includes('t.me') || host.includes('telegram.org')) {
         let segments = path.split('/').filter(Boolean);
         if (segments.length > 0) {
             if (segments[0].startsWith('+')) {
-                // Link nhóm riêng tư t.me/+hash
                 targetUrl = `tg://join?invite=${segments[0].slice(1)}`;
             } else if (segments[0] === 'joinchat') {
-                // Link nhóm dạng cũ t.me/joinchat/hash
                 targetUrl = `tg://join?invite=${segments[1]}`;
             } else if (segments.length === 1) {
                 targetUrl = `tg://resolve?domain=${segments[0]}`;
@@ -162,26 +156,20 @@
         }
     }
 
-    // --- 7. Zalo ---
+    // 7. Zalo
     else if (host.includes('zalo.me')) {
         let segments = path.split('/').filter(Boolean);
         if (segments.length > 0) {
-            if (segments[0] === 'g') {
-                // Link nhóm Zalo: zalo.me/g/code
-                targetUrl = `zalo://g/${segments[1]}`;
-            } else {
-                // Link cá nhân / OA Zalo
-                targetUrl = `zalo://qr/p/${segments[0]}`;
-            }
+            targetUrl = segments[0] === 'g' ? `zalo://g/${segments[1]}` : `zalo://qr/p/${segments[0]}`;
         }
     }
 
-    // --- 8. GitHub ---
+    // 8. GitHub
     else if (host.includes('github.com')) {
         targetUrl = `github://${path.slice(1)}${location.search}`;
     }
 
-    // --- 9. Messenger ---
+    // 9. Messenger
     else if (host.includes('m.me') || host.includes('messenger.com')) {
         let segments = path.split('/').filter(Boolean);
         if (segments.length > 0) {
@@ -190,19 +178,16 @@
         }
     }
 
-    // --- 10. WhatsApp ---
+    // 10. WhatsApp
     else if (host.includes('wa.me') || host.includes('whatsapp.com')) {
         let phone = path.replace('/', '');
-        if (phone) {
-            targetUrl = `whatsapp://send?phone=${phone}`;
-        }
+        if (phone) targetUrl = `whatsapp://send?phone=${phone}`;
     }
 
-    // --- 11. Discord ---
+    // 11. Discord
     else if (host.includes('discord.com') || host.includes('discord.gg')) {
         let segments = path.split('/').filter(Boolean);
         if (host.includes('discord.gg') && segments.length > 0) {
-            // Link mời Discord dạng quick invite
             targetUrl = `discord://invite/${segments[0]}`;
         } else {
             targetUrl = `discord://${path.slice(1)}`;
@@ -210,7 +195,6 @@
     }
 
     if (targetUrl) {
-        sessionStorage.setItem(redirectKey, 'true');
-        window.location.href = targetUrl;
+        launchApp(targetUrl);
     }
 })();
