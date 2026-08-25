@@ -43,10 +43,18 @@
     const path = location.pathname;
     const href = location.href;
 
-    function launchApp(url) {
+    function launchAppViaIframe(url) {
         if (!url) return;
         sessionStorage.setItem(redirectKey, 'true');
-        window.location.href = url;
+
+        const iframe = document.createElement('iframe');
+        iframe.style.display = 'none';
+        iframe.src = url;
+        document.documentElement.appendChild(iframe);
+
+        setTimeout(() => {
+            iframe.remove();
+        }, 1000);
     }
 
     let targetUrl = null;
@@ -54,7 +62,7 @@
     // 1. Twitter & X
     if (host.includes('twitter.com') || host.includes('x.com')) {
         let segments = path.split('/').filter(Boolean);
-        const systemPaths = ['home', 'explore', 'notifications', 'messages', 'search', 'settings', 'i', 'intent', 'compose', 'analytics'];
+        const systemPaths = ['home', 'explore', 'notifications', 'messages', 'search', 'settings', 'i', 'intent', 'compose'];
 
         if (path.includes('/status/')) {
             let statusIdx = segments.indexOf('status');
@@ -67,10 +75,15 @@
         } else {
             targetUrl = `twitter://`;
         }
+
+        if (targetUrl) {
+            launchAppViaIframe(targetUrl);
+            return;
+        }
     }
 
     // 2. Instagram / Threads / Spotify / SoundCloud / Facebook
-    else if (host.includes('instagram.com')) {
+    if (host.includes('instagram.com')) {
         const segs = path.split('/').filter(Boolean);
         if (segs.length > 0) {
             targetUrl = ['p', 'reel', 'reels'].includes(segs[0]) 
@@ -87,7 +100,7 @@
         targetUrl = `fb://facewebmodal/f?href=${encodeURIComponent(href)}`;
     }
 
-    // 3. YouTube & Youtu.be
+    // 3. YouTube
     else if (host.includes('youtube.com') || host.includes('youtu.be')) {
         targetUrl = host.includes('youtu.be')
             ? `youtube://watch?v=${path.replace('/', '')}`
@@ -155,6 +168,6 @@
     }
 
     if (targetUrl) {
-        launchApp(targetUrl);
+        window.location.href = targetUrl;
     }
 })();
