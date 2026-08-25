@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Safari DeepLinker Pro (iOS/iPadOS)
 // @description  Tự động chuyển hướng các liên kết Safari đến các ứng dụng mod tương ứng trên iOS/iPadOS cho nhiều nền tảng khác nhau.
-// @version      3.25.8
+// @version      1.0.1
 // @author       T•K•C (Telegram: @hxckxr86)
 // @downloadURL  https://raw.githubusercontent.com/tkc86/safari-deeplinker/main/open-allinone-app.user.js
 // @updateURL    https://raw.githubusercontent.com/tkc86/safari-deeplinker/main/open-allinone-app.user.js
@@ -27,7 +27,7 @@
 // @match        *://*.discord.com/*
 // @match        *://*.discord.gg/*
 // @match        *://*.soundcloud.com/*
-// @run-at       document-end
+// @run-at       document-start
 // ==/UserScript==
 
 (function () {
@@ -36,58 +36,49 @@
     if (window.self !== window.top) return;
     if (location.pathname === '/redirect') return;
 
-    const redirectKey = 'deeplink_attempted_' + location.href;
-    if (sessionStorage.getItem(redirectKey)) return;
-
     const host = location.hostname.toLowerCase();
     const path = location.pathname;
     const href = location.href;
-
-    function launchAppViaIframe(url) {
-        if (!url) return;
-        sessionStorage.setItem(redirectKey, 'true');
-
-        const iframe = document.createElement('iframe');
-        iframe.style.display = 'none';
-        iframe.src = url;
-        document.documentElement.appendChild(iframe);
-
-        setTimeout(() => {
-            iframe.remove();
-        }, 1000);
-    }
-
     let targetUrl = null;
 
-    // 1. Twitter & X
+    // 1. Xử lý riêng cho X / Twitter
     if (host.includes('twitter.com') || host.includes('x.com')) {
+        const redirectKey = 'deeplink_attempted_' + location.href;
+        if (sessionStorage.getItem(redirectKey)) return;
+        sessionStorage.setItem(redirectKey, 'true');
+
         let segments = path.split('/').filter(Boolean);
         const systemPaths = ['home', 'explore', 'notifications', 'messages', 'search', 'settings', 'i', 'intent', 'compose'];
+        let customPath = '';
 
         if (path.includes('/status/')) {
             let statusIdx = segments.indexOf('status');
             if (statusIdx !== -1 && segments[statusIdx + 1]) {
                 let tweetId = segments[statusIdx + 1].replace(/[^0-9]/g, '');
-                if (tweetId) targetUrl = `twitter://status?id=${tweetId}`;
+                if (tweetId) customPath = `status?id=${tweetId}`;
             }
         } else if (segments.length === 1 && !systemPaths.includes(segments[0])) {
-            targetUrl = `twitter://user?screen_name=${segments[0].replace('@', '')}`;
-        } else {
-            targetUrl = `twitter://`;
+            customPath = `user?screen_name=${segments[0].replace('@', '')}`;
         }
 
-        if (targetUrl) {
-            launchAppViaIframe(targetUrl);
-            return;
+        const targetUrlX = customPath ? `twitter://${customPath}` : `twitter://`;
+
+        window.location.replace(targetUrlX);
+        if (document.documentElement) {
+            document.documentElement.innerHTML = '';
         }
+        return;
     }
+
+    const redirectKey = 'deeplink_attempted_' + location.href;
+    if (sessionStorage.getItem(redirectKey)) return;
 
     // 2. Instagram / Threads / Spotify / SoundCloud / Facebook
     if (host.includes('instagram.com')) {
         const segs = path.split('/').filter(Boolean);
         if (segs.length > 0) {
             targetUrl = ['p', 'reel', 'reels'].includes(segs[0]) 
-                ? `instagram://media?id=${segs[1]}` 
+                ? `instagram://p/${segs[1]}` 
                 : `instagram://user?username=${segs[0]}`;
         }
     } else if (host.includes('threads.net')) {
@@ -100,7 +91,7 @@
         targetUrl = `fb://facewebmodal/f?href=${encodeURIComponent(href)}`;
     }
 
-    // 3. YouTube
+    // 3. YouTube & Youtu.be
     else if (host.includes('youtube.com') || host.includes('youtu.be')) {
         targetUrl = host.includes('youtu.be')
             ? `youtube://watch?v=${path.replace('/', '')}`
@@ -111,7 +102,7 @@
     else if (host.includes('tiktok.com')) {
         let segments = path.split('/').filter(Boolean);
         if (segments.length > 0 && segments[0].startsWith('@')) {
-            targetUrl = `snssdk1180://user/profile/`;
+            targetUrl = `snssdk1233://user/profile/${segments[0].replace('@', '')}`;
         }
     }
 
@@ -168,6 +159,7 @@
     }
 
     if (targetUrl) {
-        window.location.href = targetUrl;
+        sessionStorage.setItem(redirectKey, 'true');
+        window.location.replace(targetUrl);
     }
 })();
