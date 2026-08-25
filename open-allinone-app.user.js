@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Safari DeepLinker Pro (iOS/iPadOS)
 // @description  Tự động chuyển hướng các liên kết Safari đến các ứng dụng mod tương ứng trên iOS/iPadOS cho nhiều nền tảng khác nhau.
-// @version      3.25.8
+// @version      3.25.8.1730
 // @author       T•K•C (Telegram: @hxckxr86)
 // @downloadURL  https://raw.githubusercontent.com/tkc86/safari-deeplinker/main/open-allinone-app.user.js
 // @updateURL    https://raw.githubusercontent.com/tkc86/safari-deeplinker/main/open-allinone-app.user.js
@@ -43,7 +43,6 @@
     const path = location.pathname;
     const href = location.href;
 
-    // Hàm giả lập lượt click để vượt qua cơ chế chặn của iOS Safari
     function launchApp(url) {
         if (!url) return;
         sessionStorage.setItem(redirectKey, 'true');
@@ -53,7 +52,6 @@
         a.style.display = 'none';
         document.body.appendChild(a);
         
-        // Kích hoạt sự kiện click mô phỏng thao tác người dùng
         a.click();
         
         setTimeout(() => {
@@ -125,18 +123,22 @@
         targetUrl = href.replace(/^https?:\/\//, 'reddit://');
     }
 
-    // 5. Twitter & X
+    // 5. Twitter & X (Đã tối ưu hóa cho iOS X App)
     else if (host.includes('twitter.com') || host.includes('x.com')) {
         let segments = path.split('/').filter(Boolean);
-        const systemPaths = ['home', 'explore', 'notifications', 'messages', 'search', 'settings', 'i', 'intent'];
+        const systemPaths = ['home', 'explore', 'notifications', 'messages', 'search', 'settings', 'i', 'intent', 'compose', 'analytics'];
 
         if (path.includes('/status/')) {
-            let tweetId = segments[segments.indexOf('status') + 1] || segments.at(-1);
-            targetUrl = `twitter://status?id=${tweetId}`;
+            let statusIdx = segments.indexOf('status');
+            if (statusIdx !== -1 && segments[statusIdx + 1]) {
+                let tweetId = segments[statusIdx + 1].replace(/[^0-9]/g, ''); // Lọc nguyên chuỗi số ID
+                if (tweetId) {
+                    targetUrl = `twitter://tweet?id=${tweetId}`; // Đổi về 'tweet?id=' theo chuẩn app iOS
+                }
+            }
         } else if (segments.length === 1 && !systemPaths.includes(segments[0])) {
-            targetUrl = `twitter://user?screen_name=${segments[0]}`;
-        } else {
-            targetUrl = `twitter://${path.slice(1)}`;
+            let username = segments[0].replace('@', '');
+            targetUrl = `twitter://user?screen_name=${username}`;
         }
     }
 
