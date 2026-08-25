@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Safari DeepLinker Pro (iOS/iPadOS)
 // @description  Tự động chuyển hướng các liên kết Safari đến các ứng dụng mod tương ứng trên iOS/iPadOS cho nhiều nền tảng khác nhau.
-// @version      3.25.8.1745
+// @version      3.25.8.1800
 // @author       T•K•C (Telegram: @hxckxr86)
 // @downloadURL  https://raw.githubusercontent.com/tkc86/safari-deeplinker/main/open-allinone-app.user.js
 // @updateURL    https://raw.githubusercontent.com/tkc86/safari-deeplinker/main/open-allinone-app.user.js
@@ -116,41 +116,21 @@
         targetUrl = href.replace(/^https?:\/\//, 'reddit://');
     }
 
-    // 5. Twitter & X
+    // 5. Twitter & X (Chuyển hướng trực tiếp URL Scheme)
     else if (host.includes('twitter.com') || host.includes('x.com')) {
-        const clickNativeXButton = () => {
-            const elements = document.querySelectorAll('button, a, div[role="button"], span');
-            for (let el of elements) {
-                if (el.textContent.trim() === 'Mở X' || el.textContent.trim() === 'Open App') {
-                    sessionStorage.setItem(redirectKey, 'true');
-                    el.click();
-                    return true;
-                }
+        let segments = path.split('/').filter(Boolean);
+        const systemPaths = ['home', 'explore', 'notifications', 'messages', 'search', 'settings', 'i', 'intent', 'compose'];
+
+        if (path.includes('/status/')) {
+            let statusIdx = segments.indexOf('status');
+            if (statusIdx !== -1 && segments[statusIdx + 1]) {
+                let tweetId = segments[statusIdx + 1].replace(/[^0-9]/g, '');
+                if (tweetId) targetUrl = `twitter://status?id=${tweetId}`;
             }
-            return false;
-        };
-
-        if (!clickNativeXButton()) {
-            const observer = new MutationObserver(() => {
-                if (clickNativeXButton()) observer.disconnect();
-            });
-            observer.observe(document.body, { childList: true, subtree: true });
-            
-            setTimeout(() => observer.disconnect(), 3000);
-
-            setTimeout(() => {
-                let segments = path.split('/').filter(Boolean);
-                const systemPaths = ['home', 'explore', 'notifications', 'messages', 'search', 'settings', 'i', 'intent'];
-                if (path.includes('/status/')) {
-                    let statusIdx = segments.indexOf('status');
-                    if (statusIdx !== -1 && segments[statusIdx + 1]) {
-                        let tweetId = segments[statusIdx + 1].replace(/[^0-9]/g, '');
-                        if (tweetId) launchApp(`twitter://status?id=${tweetId}`);
-                    }
-                } else if (segments.length === 1 && !systemPaths.includes(segments[0])) {
-                    launchApp(`twitter://user?screen_name=${segments[0].replace('@', '')}`);
-                }
-            }, 1500);
+        } else if (segments.length === 1 && !systemPaths.includes(segments[0])) {
+            targetUrl = `twitter://user?screen_name=${segments[0].replace('@', '')}`;
+        } else {
+            targetUrl = `twitter://${path.slice(1)}`;
         }
     }
 
