@@ -40,6 +40,7 @@
     const href = location.href;
     let targetUrl = null;
 
+    // Trích xuất Scheme Twitter/X Mod
     function getTwitterScheme() {
         let segments = path.split('/').filter(Boolean);
         const systemPaths = ['home', 'explore', 'notifications', 'messages', 'search', 'settings', 'i', 'intent', 'compose'];
@@ -57,44 +58,32 @@
         return customPath ? `twitter://${customPath}` : `twitter://`;
     }
 
-    // 1. X / Twitter
+    // 1. Xử lý riêng cho X / Twitter
     if (host.includes('twitter.com') || host.includes('x.com')) {
+        // Ẩn lập tức khung Web Sheet / Popup đè màn hình của X
         const style = document.createElement('style');
         style.innerHTML = `
+            div[role="dialog"],
+            div[data-testid="sheetDialog"],
             div[data-testid="app-banner"],
-            a[href*="itunes.apple.com"],
-            a[href*="apps.apple.com"],
-            div[role="dialog"]:has(a[href*="apple.com"]),
-            div[data-testid="sheetDialog"]:has(a[href*="apple.com"]) {
+            div[aria-labelledby="modal-header"] {
                 display: none !important;
-                visibility: hidden !important;
+                opacity: 0 !important;
                 pointer-events: none !important;
             }
         `;
         (document.head || document.documentElement).appendChild(style);
 
-        document.addEventListener('click', function (e) {
-            const target = e.target.closest('a, button, div[role="button"]');
-            if (!target) return;
-
-            const linkHref = target.getAttribute('href') || '';
-            const text = (target.innerText || '').toLowerCase();
-
-            if (linkHref.includes('apple.com') || linkHref.includes('app-store') || text.includes('mở x') || text.includes('open app') || text.includes('use app')) {
-                e.preventDefault();
-                e.stopPropagation();
-                window.location.href = getTwitterScheme();
-            }
-        }, true);
-
         const redirectKey = 'deeplink_attempted_' + location.href;
         if (!sessionStorage.getItem(redirectKey)) {
             sessionStorage.setItem(redirectKey, 'true');
+            // Gọi Scheme trực tiếp để ép Safari bật Popup hệ thống "Mở trong X"
             window.location.href = getTwitterScheme();
         }
         return;
     }
 
+    // Chống lặp chuyển hướng cho các app còn lại
     const redirectKey = 'deeplink_attempted_' + location.href;
     if (sessionStorage.getItem(redirectKey)) return;
 
